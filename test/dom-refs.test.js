@@ -63,7 +63,10 @@ test('every els.<name> the code reads is declared', () => {
   assert.ok(declared.size >= 40, `expected the cached lookups to be a real inventory, found ${declared.size}`);
 
   const used = new Set();
-  for (const file of ['app.js', 'smoke.js', 'dom-refs.js']) {
+  // monitor.js is in the list because it reads `els.` too: the context ring, the conversation cache
+  // and the MCP card were all added there, and a lookup missing from dom-refs.js is `undefined` at
+  // runtime - the panel throws on the first poll, which nothing else in this repo would see.
+  for (const file of ['app.js', 'smoke.js', 'monitor.js', 'dom-refs.js']) {
     for (const m of read(file).matchAll(/\bels\.([A-Za-z0-9_]+)/g)) used.add(m[1]);
   }
   const missing = [...used].filter((name) => !declared.has(name));

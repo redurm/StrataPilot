@@ -185,22 +185,8 @@ function renderMonitor(data) {
   }
   drawSpark('sp-disk', history.disk_read_mb);
 
-  // context fill ring
-  const ctx = eng.max_context || 0;
-  let used = 0;
-  if (live.state !== 'idle') used = (live.prompt_tokens || 0) + (live.generated || 0);
-  else if (last) used = (last.prompt_tokens || 0) + (last.output_tokens || 0);
-  const frac = ctx ? Math.min(1, used / ctx) : 0;
-  const arc = RING_C * frac;
-  // inline style, NOT setAttribute: `.ring-fill { stroke-dasharray: 0 ... }` in the
-  // stylesheet is a real CSS declaration, so it overrode the presentation attribute
-  // and the arc stayed zero-length (a lone round dot while the label said 50%)
-  els.monCtxFill.style.strokeDasharray = `${arc.toFixed(1)} ${RING_C.toFixed(1)}`;
-  els.monCtxFill.style.opacity = arc >= 3 ? '1' : '0';
-  els.monCtxFill.classList.toggle('warn', frac >= 0.75 && frac < 0.9);
-  els.monCtxFill.classList.toggle('crit', frac >= 0.9);
-  els.monCtxPct.textContent = `${Math.round(frac * 100)}%`;
-  els.monCtxSub.textContent = ctx ? `${kfmt(used)} / ${ctxfmt(ctx)}` : '–';
+  // context fill: three arcs on the ring, and the same three in words underneath
+  renderContext(live, eng, last, on);
 
   const cacheBytes = (eng.expert_cache_mib || 0) * 1048576;
   els.monSlotsText.textContent = eng.expert_slots ? `${nfmt(eng.expert_slots)} · ${gb(cacheBytes)} GB` : '–';
@@ -252,6 +238,204 @@ function renderMonitor(data) {
   els.monReqAll.textContent = monitor.showAll ? tr('Show fewer') : tr('Show all ({n})', { n: kept });
   els.monReqBody.closest('.req-wrap').classList.toggle('all', monitor.showAll);
   els.monTotals.textContent = monitorTotalsLine(data.totals);
+  renderConversationCache(data.conversation_cache);
+}
+
+/**
+ * The context window split into what the engine already had cached, what is being read now, the
+ * answer so far and the room left - the same four parts the Strata web monitor draws.
+ *
+ * While a request runs the live row wins: `reused` is the prefix the engine resumed from and
+ * `prompt_read` counts that reused part as well, so `read` is the rest. Idle, the last request's
+ * prompt and answer stand in for the window - but only while that request's engine generation is
+ * still the one running, because after a restart the cache is gone and calling it "cached" would be
+ * a claim the server cannot back.
+ *
+ * A request bigger than the window scales the parts down rather than overflowing the ring; `scale`
+ * carries that factor so the arcs and the printed numbers stay in step.
+ */
+function contextParts(live, eng, last, on) {
+  const ctx = eng.max_context || 0;
+  let cached = 0;
+  let read = 0;
+  let answer = 0;
+  if (live.state === 'reading' || live.state === 'generating') {
+    const prompt = live.prompt_tokens || 0;
+    cached = Math.min(live.reused || 0, prompt);
+    read = live.state === 'generating'
+      ? prompt - cached
+      : Math.min(Math.max(0, (live.prompt_read || 0) - cached), prompt - cached);
+    answer = live.state === 'generating' ? Math.max(0, live.generated || 0) : 0;
+  } else if (live.state === 'idle' && last && !(eng.gen != null && last.gen != null && last.gen !== eng.gen)) {
+    cached = (last.prompt_tokens || 0) + (last.output_tokens || 0);
+  }
+  const used = cached + read + answer;
+  return {
+    ctx,
+    cached,
+    read,
+    answer,
+    used,
+    free: Math.max(0, ctx - used),
+    scale: ctx > 0 && used > ctx ? ctx / used : 1,
+    pct: ctx ? Math.round(Math.min(1, used / ctx) * 100) : null,
+    now: on === 'reading' ? 'read' : on === 'generating' ? 'answer' : null,
+    queued: on === 'queued',
+  };
+}
+
+function renderContext(live, eng, last, on) {
+  const parts = contextParts(live, eng, last, on);
+  // three arcs placed end to end on one circle with a negative dash offset. Inline style, NOT
+  // setAttribute: `.ring-seg { stroke-dasharray: 0 235.6 }` in the stylesheet is a real declaration
+  // and beats a presentation attribute, which is what once left this ring as a single round dot.
+  const arcs = [
+    ['cached', els.monCtxCached],
+    ['read', els.monCtxRead],
+    ['answer', els.monCtxAnswer],
+  ];
+  let at = 0;
+  for (const [key, node] of arcs) {
+    const len = parts.ctx ? (RING_C * parts[key] * parts.scale) / parts.ctx : 0;
+    node.style.strokeDasharray = `${len.toFixed(1)} ${RING_C.toFixed(1)}`;
+    node.style.strokeDashoffset = `${(-at).toFixed(1)}`;
+    node.style.opacity = len >= 1 ? '1' : '0'; // a hairline of colour is noise, not data
+    at += len;
+  }
+  // the tone sits on the number, not on the arcs: turning all three amber to say "nearly full"
+  // would erase the very split the segments exist to show
+  els.monCtxPct.textContent = parts.pct == null ? '–' : `${parts.pct}%`;
+  els.monCtxPct.classList.toggle('warn', parts.pct != null && parts.pct >= 75 && parts.pct < 90);
+  els.monCtxPct.classList.toggle('crit', parts.pct != null && parts.pct >= 90);
+  els.monCtxSub.textContent = parts.ctx ? `${kfmt(parts.used)} / ${ctxfmt(parts.ctx)}` : '–';
+  const legs = [
+    ['cached', els.monCtxLegCached, els.monCtxRowCached],
+    ['read', els.monCtxLegRead, els.monCtxRowRead],
+    ['answer', els.monCtxLegAnswer, els.monCtxRowAnswer],
+    ['free', els.monCtxLegFree, els.monCtxRowFree],
+  ];
+  for (const [key, value, row] of legs) {
+    value.textContent = parts.ctx ? kfmt(parts[key]) : '–';
+    row.classList.toggle('is-now', parts.now === key);
+  }
+  els.monCtxNote.hidden = !parts.queued;
+}
+
+/**
+ * The conversation cache card. It hides itself when the server does not report one: an older Strata
+ * has no `conversation_cache` in /metrics, and an empty card reads as a broken one.
+ */
+function renderConversationCache(cache) {
+  if (!cache) {
+    els.monCcCard.hidden = true;
+    syncExtraVisibility();
+    return;
+  }
+  els.monCcCard.hidden = false;
+  const width = (a, b) => (b ? `${Math.min(100, (100 * a) / b)}%` : '0%');
+  els.monCcBars.hidden = !cache.enabled;
+  if (cache.enabled) {
+    els.monCcSlotsText.textContent = `${nfmt(cache.parked)} / ${nfmt(cache.slots)}`;
+    els.monCcSlotsBar.style.width = width(cache.parked, cache.slots);
+    const budget = (cache.budget_mib || 0) * 1048576;
+    els.monCcMemText.textContent = `${gb(cache.bytes)} / ${gb(budget)} GB`;
+    els.monCcMemBar.style.width = width(cache.bytes, budget);
+  }
+  els.monCcSum.textContent = cache.requests
+    ? tr('{reused} of {total} requests reused part of their prompt', { reused: nfmt(cache.requests_reused), total: nfmt(cache.requests) })
+    : '';
+  const rows = [
+    [
+      tr('Last request'),
+      cache.last_prompt != null
+        ? tr('{reused} of {total} prompt tokens reused', { reused: nfmt(cache.last_reused || 0), total: nfmt(cache.last_prompt) })
+        : null,
+    ],
+    [
+      tr('Reused since start'),
+      cache.requests
+        ? tr('{tokens} tokens ({pct}% of all prompt tokens)', {
+          tokens: nfmt(cache.reused_tokens),
+          pct: nfmt((100 * (cache.reused_tokens || 0)) / (cache.prompt_tokens || 1)),
+        })
+        : null,
+    ],
+    [
+      tr('Parked / restored'),
+      cache.enabled
+        ? tr('{parked} parked / {restored} restored', { parked: nfmt(cache.parks), restored: nfmt(cache.restores) }) +
+          (cache.evictions ? tr(' · {n} evicted', { n: nfmt(cache.evictions) }) : '')
+        : null,
+    ],
+  ];
+  els.monCcFacts.innerHTML = rows
+    .filter((row) => row[1])
+    .map(([key, value]) => `<dt>${window.escapeHtml(key)}</dt><dd>${window.escapeHtml(value)}</dd>`)
+    .join('');
+  els.monCcNote.textContent = cache.enabled
+    ? tr('A request that continues a parked conversation gets its state back instead of reading it again; when the slots or the memory fill up, the oldest one goes.')
+    : tr('The engine still keeps the last conversation, so a follow-up reads only what is new. Parking several conversations needs a conversation-cache memory budget in the Strata run config.');
+  syncExtraVisibility();
+}
+
+/**
+ * The MCP servers Strata can call. `GET /mcp` is a 404 before Strata grew it, and a server with
+ * nothing configured is not a card worth the space, so both hide the card. The state labels come from
+ * MCP_STATES in app.js, which is why this file only reads them at call time.
+ */
+function renderMcp(info) {
+  const servers = (info && Array.isArray(info.servers) && info.servers) || [];
+  if (!servers.length) {
+    els.monMcpCard.hidden = true;
+    els.monMcpList.textContent = '';
+    els.monMcpSum.textContent = '';
+    syncExtraVisibility();
+    return;
+  }
+  els.monMcpCard.hidden = false;
+  const ready = servers.filter((server) => server.status === 'ready' || server.status === 'stopped');
+  els.monMcpSum.textContent = tr('{tools} tools · {ready} of {total} servers connected', {
+    tools: nfmt(info.tools || 0),
+    ready: nfmt(ready.length),
+    total: nfmt(servers.length),
+  });
+  els.monMcpList.innerHTML = servers
+    .map((server) => {
+      const state = MCP_STATES[server.status];
+      const level = state ? state[0] : '';
+      const label = state ? state[1] : server.status ? String(server.status) : tr('Unknown');
+      const tools = server.tools || [];
+      const meta = [server.transport, tools.length ? tr('{n} tools', { n: nfmt(tools.length) }) : null].filter(Boolean).join(' · ');
+      const named = server.info && server.info.name ? ` · ${server.info.name}${server.info.version ? ` ${server.info.version}` : ''}` : '';
+      const chips = tools
+        .map((tool) => `<span class="mcp-tool" title="${window.escapeHtml(tool.description || '')}">${window.escapeHtml(tool.name || '')}</span>`)
+        .join('');
+      return `<div class="mcp-server">
+  <div class="mcp-server-head">
+    <span class="st-badge${level ? ' on' : ''}" data-s="${window.escapeHtml(level)}">${window.escapeHtml(tr(label))}</span>
+    <span class="mcp-server-name">${window.escapeHtml(server.name || '?')}</span>
+    <span class="mcp-server-meta">${window.escapeHtml(meta + named)}</span>
+  </div>
+  ${server.error ? `<div class="mcp-error">${window.escapeHtml(server.error)}</div>` : ''}
+  ${chips ? `<div class="mcp-tools">${chips}</div>` : ''}
+</div>`;
+    })
+    .join('');
+  syncExtraVisibility();
+}
+
+/** `.mon-extra` frames two cards that can each be hidden: the frame goes when both are. */
+function syncExtraVisibility() {
+  els.monExtra.hidden = els.monCcCard.hidden && els.monMcpCard.hidden;
+}
+
+/** Servers start and fail rarely, so /mcp is polled far less often than /metrics. */
+async function pollMcp() {
+  const baseUrl = monitorTargetUrl();
+  monitor.mcpUrl = baseUrl;
+  const res = await api.strataMcp({ baseUrl });
+  if (!monitor.open) return; // the panel was closed while the request was in flight
+  renderMcp(res && res.ok ? res.data : null);
 }
 
 function applyMonitorWidth() {

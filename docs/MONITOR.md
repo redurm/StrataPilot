@@ -18,13 +18,23 @@ in the header opens Strata's web page in a browser):
   the prompt read percentage, generating shows generated tokens and live tok/s)
 - **8 cards** (with sparkline history): Speed (decode + prefill as two curves), GPU load, VRAM,
   GPU temp, Power, PCIe (Gen/width/MB/s to the GPU), CPU, Disk read
-- **Context fill** donut: how much of the context window the current (or last) request's
-  prompt+output takes (turns amber at ≥75%, red at ≥90%; the ring is driven by inline style, not a
-  presentation attribute)
+- **Context fill** ring, split into four parts: **Cached** (the prompt the engine already had),
+  **Reading** (what is being read now), **Answer** (written so far) and **Free** (room left). The
+  three filled parts are drawn as arcs end to end on one circle; the legend under the ring carries the
+  same numbers, and the part being filled at this moment is the bold row. The percentage turns amber
+  at ≥75% and red at ≥90%. A request larger than the window scales the arcs down instead of
+  overflowing the ring, and the printed percentage stays 100%.
 - **Experts in VRAM / System RAM / GPU temperature** bars + engine info (model, ctx, kv, version)
 - **Recent requests** table: time, status, prompt, reused, output, prefill t/s, decode t/s, VRAM hit
   rate (`+x%P` = PCIe share, hover for an explanation), duration; `Show all (N)` toggles everything
   (maps to `metrics?requests=all`) + a totals row at the bottom
+- **Conversation cache** (`/metrics` → `conversation_cache`): how many requests reused part of their
+  prompt, the tokens that saved, and how many conversations are parked. The two bars (parked slots,
+  RAM against the budget) only appear when the cache is on. A server that does not report the field
+  hides the whole card.
+- **MCP servers** (`GET /mcp`): the servers Strata can call, their state, and the tools each one
+  offers. Polled every 10 s, and again straight away after you switch to another server. `GET /mcp`
+  is a 404 on a Strata older than the one that grew it, and an empty list hides the card.
 
 ### Address and key
 
@@ -56,7 +66,8 @@ Two engines on two ports (say `:8081` and `:8082`) can be watched at the same ti
   first check.
 - `+ add server` saves the address into `strataUrls`; the `×` on a pill removes it again. Nothing else
   about the Monitor changes - the cards, sparklines and state badges are the same, they just follow the
-  picked address.
+  picked address. The conversation cache and MCP cards follow it too: each one is answered by the
+  server the cards are pointing at, so switching the pill re-reads both.
   `server not reachable`)
 
 > The `requests` data in `/metrics` (latency, tokens, hit rate and other statistics) is always

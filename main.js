@@ -1435,6 +1435,43 @@ function registerIpc() {
   });
 
   /*
+   * MCP servers (GET /mcp), for the Monitor's MCP card.
+   *
+   * A separate handler rather than a flag on `strata:metrics`, because the failure means something
+   * different here: Strata only grew /mcp recently, so an older server answers 404. That is not a
+   * problem worth showing - the card hides itself - while a timeout or a refusal is. The status comes
+   * back so the renderer can tell the two apart instead of guessing from the message text.
+   */
+  ipcMain.handle('strata:mcp', async (_event, { baseUrl, apiKey = '', timeoutMs = 4000 } = {}) => {
+    if (!baseUrl) return { ok: false, error: 'no base url' };
+    const target = buildTargetUrl(baseUrl, '/mcp');
+    const policy = netPolicy.urlPolicy(target);
+    if (!policy.ok) return { ok: false, error: policy.error, url: target.href };
+    const useKey = strataKeyFor(target, apiKey);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    timer.unref?.();
+    try {
+      const response = await fetch(target, {
+        headers: { accept: 'application/json', ...(useKey.key ? { authorization: `Bearer ${useKey.key}` } : {}) },
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      if (!response.ok) return { ok: false, status: response.status, error: `HTTP ${response.status}`, url: target.href };
+      try {
+        return { ok: true, url: target.href, data: JSON.parse(text) };
+      } catch {
+        return { ok: false, error: 'response was not JSON', url: target.href };
+      }
+    } catch (err) {
+      return { ok: false, error: err.name === 'AbortError' ? `timeout after ${timeoutMs}ms` : err.message, url: target.href };
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  /*
    * The Markdown Viewer handoff. The transcript deliberately cannot draw Mermaid diagrams or typeset
    * maths (that costs several MB of renderer dependencies plus a build step this repo has neither of), so
    * a diagram block or a whole message is written to the app's own handoff folder and opened outside -

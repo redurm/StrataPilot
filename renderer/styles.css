@@ -42,6 +42,10 @@
   --uc-out: #4ec9a5;
   /* the percentage drawn inside a segment of the composition bar: readable on all four dark colours */
   --uc-seg-text: #eaf3ff;
+  /* the context ring's three arcs, same idea as --uc-* above: one name per part, two themes */
+  --ctx-cached: #35597f;
+  --ctx-read: #4f9cf9;
+  --ctx-answer: #4ec9a5;
   /* fenced code and its tokens (renderer/highlight.js): one set of names, two themes */
   --code: #dfe3ea;
   --code-bg: #11141b;
@@ -105,6 +109,9 @@
   --uc-out: #14795a;
   /* the pale cache colours take dark text; the two saturated ones are overridden to white below */
   --uc-seg-text: #10203a;
+  --ctx-cached: #a9c8e8;
+  --ctx-read: #1f6feb;
+  --ctx-answer: #14795a;
   --code: #1b2330;
   --code-bg: #eef2f7;
   --code-com: #5f6b81;
@@ -2116,19 +2123,37 @@ button:disabled {
   stroke: var(--bg-raised);
   stroke-width: 9;
 }
-.ring-fill {
+/*
+ * The context ring is three arcs drawn end to end on one circle, placed with stroke-dashoffset.
+ * `.ring-fill` used to be a single green arc: it said "44%" and nothing about whether that 44% was
+ * cached, still being read or already answered. `butt` caps, not `round`: round ends bleed into the
+ * next arc and blur the very split the segments exist to show.
+ */
+.ring-seg {
   fill: none;
-  stroke: var(--green);
   stroke-width: 9;
-  stroke-linecap: round;
+  stroke-linecap: butt;
   stroke-dasharray: 0 235.6;
-  transition: stroke-dasharray 0.3s ease, stroke 0.2s ease;
+  transition: stroke-dasharray 0.3s ease, stroke-dashoffset 0.3s ease;
 }
-.ring-fill.warn {
-  stroke: var(--amber);
+.ring-seg--cached {
+  stroke: var(--ctx-cached);
 }
-.ring-fill.crit {
-  stroke: var(--red);
+.ring-seg--read {
+  stroke: var(--ctx-read);
+}
+.ring-seg--answer {
+  stroke: var(--ctx-answer);
+}
+/*
+ * The tone moved off the arc and onto the number. Colouring all three arcs amber to say "nearly
+ * full" would erase the split, and the split is the point of the segments.
+ */
+.ring-label b.warn {
+  color: var(--amber);
+}
+.ring-label b.crit {
+  color: var(--red);
 }
 .ring-label {
   position: absolute;
@@ -2143,6 +2168,54 @@ button:disabled {
 .ring-label span {
   font-size: 11.5px;
   color: var(--text-faint);
+}
+/* the same four parts in words, under the ring: a colour has to be read against a legend */
+.ctx-legend {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+.ctx-legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+}
+.ctx-legend li.is-now {
+  color: var(--text);
+  font-weight: 700;
+}
+.ctx-legend .num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ctx-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.ctx-key--cached {
+  background: var(--ctx-cached);
+}
+.ctx-key--read {
+  background: var(--ctx-read);
+}
+.ctx-key--answer {
+  background: var(--ctx-answer);
+}
+.ctx-key--free {
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.ctx-note {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--amber);
 }
 .mon-bars {
   display: grid;
@@ -2184,6 +2257,101 @@ button:disabled {
 }
 .bar-fill.temp {
   background: var(--amber);
+}
+.bar-fill.cc {
+  background: var(--accent);
+}
+/*
+ * Conversation cache and MCP servers, under the requests table. `.mon-extra` is hidden outright when
+ * both cards are, so an older Strata leaves no empty frame at the bottom of the panel.
+ */
+.mon-extra {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+@container (min-width: 780px) {
+  .mon-extra {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.mon-sub {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.mon-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+.cc-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+  margin-bottom: 10px;
+}
+.cc-bars[hidden] {
+  display: none;
+}
+.facts {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+.facts dt {
+  color: var(--text-faint);
+}
+.facts dd {
+  margin: 0;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.mcp-list {
+  display: grid;
+  gap: 8px;
+}
+.mcp-server {
+  display: grid;
+  gap: 4px;
+}
+.mcp-server + .mcp-server {
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+.mcp-server-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 12px;
+}
+.mcp-server-name {
+  font-weight: 700;
+}
+.mcp-server-meta {
+  color: var(--text-faint);
+}
+.mcp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mcp-tool {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text-dim);
+}
+.mcp-error {
+  font-size: 11.5px;
+  color: var(--red);
 }
 .req-wrap {
   max-height: 340px;
