@@ -55,6 +55,7 @@ const api = {
   /* strata server monitor (proxied from main to dodge CSP/CORS) --------- */
   strataMetrics: (payload) => ipcRenderer.invoke('strata:metrics', payload),
   strataHealth: (payload) => ipcRenderer.invoke('strata:health', payload),
+  strataMcp: (payload) => ipcRenderer.invoke('strata:mcp', payload),
   setSessionPath: (payload) => ipcRenderer.invoke('pi:session-path', payload),
 
   /* scheduled jobs (B5) -------------------------------------------------

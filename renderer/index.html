@@ -106,10 +106,21 @@
                 <div class="ring-wrap">
                   <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
                     <circle class="ring-bg" cx="60" cy="60" r="37.5"></circle>
-                    <circle class="ring-fill" id="monCtxFill" cx="60" cy="60" r="37.5"></circle>
+                    <circle class="ring-seg ring-seg--cached" id="monCtxCached" cx="60" cy="60" r="37.5"></circle>
+                    <circle class="ring-seg ring-seg--read" id="monCtxRead" cx="60" cy="60" r="37.5"></circle>
+                    <circle class="ring-seg ring-seg--answer" id="monCtxAnswer" cx="60" cy="60" r="37.5"></circle>
                   </svg>
                   <div class="ring-label"><b id="monCtxPct">0%</b><span id="monCtxSub"></span></div>
                 </div>
+                <!-- what the window is filled with, in words as well as colour: the ring alone says
+                     "44%" and nothing about whether that 44% is cached, still being read or answered -->
+                <ul class="ctx-legend">
+                  <li id="monCtxRowCached" title="Prompt tokens the engine already had in its cache, so they were not read again"><span class="ctx-key ctx-key--cached"></span><span>Cached</span><span class="num" id="monCtxLegCached">&ndash;</span></li>
+                  <li id="monCtxRowRead" title="Prompt tokens being read now"><span class="ctx-key ctx-key--read"></span><span>Reading</span><span class="num" id="monCtxLegRead">&ndash;</span></li>
+                  <li id="monCtxRowAnswer" title="Tokens of the answer written so far"><span class="ctx-key ctx-key--answer"></span><span>Answer</span><span class="num" id="monCtxLegAnswer">&ndash;</span></li>
+                  <li id="monCtxRowFree" title="Room left in this model's context window"><span class="ctx-key ctx-key--free"></span><span>Free</span><span class="num" id="monCtxLegFree">&ndash;</span></li>
+                </ul>
+                <p class="ctx-note" id="monCtxNote" hidden>Waiting in the queue</p>
                 <div class="mon-bars">
                   <div class="bar-row"><span>Experts in VRAM</span><span id="monSlotsText"></span></div>
                   <div class="bar"><div class="bar-fill" id="monSlotsBar"></div></div>
@@ -139,6 +150,39 @@
                   </table>
                 </div>
                 <div class="mon-totals" id="monTotals"></div>
+              </div>
+            </div>
+
+            <!-- Conversation cache and MCP servers. Both hide themselves: the cache block only exists
+                 from the server that reports /metrics.conversation_cache, and /mcp is a 404 on an
+                 older Strata, so an empty card would be a lie about a server that cannot answer. -->
+            <div class="mon-extra" id="monExtra" hidden>
+              <div class="mon-card mon-cc" id="monCcCard" hidden>
+                <div class="mon-card-head">
+                  <span class="mon-h">Conversation cache</span>
+                  <span class="mon-sub" id="monCcSum"></span>
+                </div>
+                <div class="cc-bars" id="monCcBars" hidden>
+                  <div>
+                    <div class="bar-row"><span>Parked conversations</span><span id="monCcSlotsText"></span></div>
+                    <div class="bar"><div class="bar-fill" id="monCcSlotsBar"></div></div>
+                  </div>
+                  <div>
+                    <div class="bar-row"><span>Their memory (RAM)</span><span id="monCcMemText"></span></div>
+                    <div class="bar"><div class="bar-fill cc" id="monCcMemBar"></div></div>
+                  </div>
+                </div>
+                <dl class="facts" id="monCcFacts"></dl>
+                <p class="mon-note" id="monCcNote"></p>
+              </div>
+
+              <div class="mon-card mon-mcp" id="monMcpCard" hidden>
+                <div class="mon-card-head">
+                  <span class="mon-h">MCP servers</span>
+                  <span class="mon-sub" id="monMcpSum"></span>
+                </div>
+                <div class="mcp-list" id="monMcpList"></div>
+                <p class="mon-note">Their tools run on this PC with your rights, when the model decides to call one.</p>
               </div>
             </div>
           </div>

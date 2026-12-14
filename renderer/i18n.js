@@ -116,6 +116,13 @@
     '.queue-bar',
     '.mon-state-detail',
     '.mon-totals',
+    // written by monitor.js with t() already applied: walking them again would store the translation
+    // as the source text, and zh-TW -> en could no longer get back to English
+    '#monCcSum',
+    '#monCcFacts',
+    '#monCcNote',
+    '#monMcpSum',
+    '#monMcpList',
   ].join(', ');
 
   function inSkip(el, skipNodes) {

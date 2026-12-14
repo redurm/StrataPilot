@@ -73,6 +73,19 @@ const MON_STATE_BADGE_LABELS = {
   error: i18nKey('Error'),
 };
 
+/*
+ * The MCP server states, in the same badge vocabulary as above. It lives here for the same reason the
+ * two tables above do: it is built with i18nKey() while app.js loads, and monitor.js loads earlier,
+ * so a top-level const there calling into this file is a ReferenceError that kills the window.
+ */
+const MCP_STATES = {
+  ready: ['generating', i18nKey('Connected')],
+  starting: ['reading', i18nKey('Starting')],
+  failed: ['error', i18nKey('Failed')],
+  stopped: ['queued', i18nKey('Stopped')],
+  waiting: ['idle', i18nKey('Waiting')],
+};
+
 const RING_R = 37.5;
 
 const RING_C = 2 * Math.PI * RING_R;
@@ -88,6 +101,7 @@ const monitor = {
   health: new Map(), // serverKey -> { ok, ms } or { ok: false, error }
   serversSignature: null,
   tick: 0,
+  mcpUrl: '', // the address /mcp was last read from: a switched pill refetches at once
 };
 
 const nfmt = (n, d = 0) => (n == null || Number.isNaN(n) ? '–' : Number(n).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -2120,7 +2134,10 @@ async function pollMonitor() {
   if (!monitor.open) return;
   monitor.tick += 1;
   renderMonitorServers();
-  if (monitor.tick % 4 === 1) pollServerHealth(); // D6: health of every watched server, once every 4s
+  if (monitor.tick % 4 === 1) pollServerHealth(); // D6: health of every watched server, once every 4 ticks
+  // MCP servers start and fail slowly, and the endpoint is a 404 on an older Strata: every 10 ticks,
+  // plus immediately after the cards move to another server so the card is not stale for nine seconds
+  if (monitor.tick % 10 === 1 || monitor.mcpUrl !== monitorTargetUrl()) pollMcp();
   const target = monitorTargetUrl();
   const result = await api.strataMetrics({ baseUrl: target, all: monitor.showAll });
   if (!monitor.open) return;
