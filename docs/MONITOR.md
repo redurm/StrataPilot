@@ -27,7 +27,10 @@ in the header opens Strata's web page in a browser):
 - **Experts in VRAM / System RAM / GPU temperature** bars + engine info (model, ctx, kv, version)
 - **Recent requests** table: time, status, prompt, reused, output, prefill t/s, decode t/s, VRAM hit
   rate (`+x%P` = PCIe share, hover for an explanation), duration; `Show all (N)` toggles everything
-  (maps to `metrics?requests=all`) + a totals row at the bottom
+  (maps to `metrics?requests=all`) + a totals row at the bottom.
+  `prefill t/s` is that request's fresh prompt tokens over its `prompt_ms`, and `decode t/s` is the
+  answer's tokens over its `decode_ms`: both are per-request averages, and neither is a per-tick sample.
+  The Speed card's sparkline is the engine's own `tok_s` - that one is what the engine is doing right now
 - **Conversation cache** (`/metrics` → `conversation_cache`): how many requests reused part of their
   prompt, the tokens that saved, and how many conversations are parked. The two bars (parked slots,
   RAM against the budget) only appear when the cache is on. A server that does not report the field
