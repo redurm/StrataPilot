@@ -60,7 +60,7 @@ Prove each layer before blaming the GUI:
 
 | Command | What it proves |
 |---|---|
-| `npm test` | this repo's own logic — no Electron, no pi, no Strata needed (176 tests) |
+| `npm test` | this repo's own logic — no Electron, no pi, no Strata needed (395 tests) |
 | `node test/smoke-rpc.js C:/some/project` | pi is found by the launcher and one RPC round trip works |
 | `curl http://127.0.0.1:8081/health` | Strata answers, and which model / port / context it is on |
 | `/setup` inside the app | the pi it found, `/health` answering, the working folder new tabs start in |

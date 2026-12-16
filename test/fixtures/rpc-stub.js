@@ -24,6 +24,14 @@
  * the test can assert the `log` and `record` event paths.
  */
 
+/*
+ * This file is a fixture, not a test: `npm test` runs `node --test "test/*.test.js"`, and that pattern
+ * deliberately stops at the file name suffix. Node's bare `node --test` (no pattern) walks test/ and
+ * loads every *.js it finds - including this one - and a fixture with no test() in it reads as "a test
+ * that failed" a minute later: it has no test(), and its readline sits on stdin while the runner waits
+ * for the process to end. So the runner is told which files are tests instead of being left to guess.
+ */
+
 process.stdout.write('this line is not json\n');
 process.stdout.write(JSON.stringify({ type: 'extension_message', text: 'hello from stub' }) + '\n');
 

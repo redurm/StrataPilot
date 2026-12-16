@@ -18,7 +18,10 @@ lib/cron.js        scheduled prompts: plain words in, next-run times out
 lib/diagnostics.js the one-click report; keys are redacted before the text is built
 renderer/          index.html / styles.css / theme-boot.js / i18n.js / markdown.js / error-report.js / app.js
 locales/           zh-TW.json / zh-CN.json - the English source string is the key
-test/              node --test unit tests (176) + smoke-rpc.js, the headless RPC check
+test/              node --test unit tests (395) + smoke-rpc.js, the headless RPC check
+                   run them with `npm test`: the script passes `test/*.test.js`, and a bare `node --test`
+                   would also load test/fixtures/rpc-stub.js, which is a JSONL peer for
+                   pi-process.test.js and has no test() in it - as "a failing test" a minute later
 scripts/           screenshot.ps1 / crop.ps1 / i18n-extract.js (npm run i18n, i18n:missing, i18n:unwrapped)
 docs/              the reference, split by topic - the README table is the index
 test/docs-links.test.js  the check that keeps that split honest (files, anchors, index, README length)
