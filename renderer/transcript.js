@@ -390,6 +390,29 @@ function appendItem(tab, item) {
   }
 }
 
+/**
+ * Swap the message already on screen for the one pi echoed back.
+ *
+ * deliverPrompt() appends the text the user typed, because the RPC call takes a string; pi stores and
+ * echoes the whole message, image blocks included. A message sent with a picture therefore arrived with
+ * more content than its node was built from, and the picture was simply not there - it stayed in the
+ * session file, but nothing on screen showed it. Rebuilding the node from the echoed message is the one
+ * path that renders images, thinking and tool calls alike, so no second renderer is needed here.
+ *
+ * The node may be gone already (transcript windowing, or another tab is showing): then only the stored
+ * item is updated, and the next render draws the full message.
+ */
+function replaceUserNode(tab, key, message) {
+  const item = tab.items.find((entry) => entry.key === key);
+  if (item) item.message = message;
+  const old = key ? tab.nodes.get(key) : null;
+  if (!old || !old.parentNode) return;
+  const node = buildMessageNode(tab, { key, kind: 'message', message });
+  if (!node) return;
+  if (key) tab.nodes.set(key, node);
+  old.parentNode.replaceChild(node, old);
+}
+
 function pushNote(tab, text, noteType = '', tokens = null) {
   // #45: these notes are the app's own words, so they are translated here, once - the same shape #32
   // used for toast(). Callers pass a catalog key plus the values that fill its {placeholders}; tr()

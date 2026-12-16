@@ -109,6 +109,7 @@ Other smoke switches:
 | `STRATAPILOT_SMOKE_PATH=1` | D1: types `@lib/d` in the composer, waits for the palette, presses Enter: expect `rows=1 first="@lib/diagnostics.js…" inserted="read @lib/diagnostics.js" menu_open_after=false sent_instead=false` (the path is inserted, the prompt is **not** sent) |
 | `STRATAPILOT_SMOKE_TREE=1` | B1 read-only: opens the tree of a loaded session: expect `modal=true rows=278 on_path=278 off_path=0 branch_heads=0 fork_buttons=12 chip="tree"` |
 | `STRATAPILOT_SMOKE_FORK=1` | B1, **writes**: run it against a throwaway session only. Opens the tree, clicks **fork here** on the first user message, confirms, re-reads: expect `fork_button=true confirm=true rows_after=2 items_before=5 items_after=1` |
+| `STRATAPILOT_SMOKE_IMAGE=1` | A message sent with a picture must keep it on screen: appends the user row through `appendUserMessage()`, then feeds `handleRecord()` the echo pi sends (a text block and an image block). Expect `before=0 imgs=1 src_ok=true stored=text+image plain_imgs=0 offscreen_stored=1 pending_left=0 OK`. `before=0` is the bug this pins: the row as first drawn held no `<img>`. No model is involved |
 
 ```bash
 # serial queue test: first should finish before second starts; groups go WWWI → IWWI → IIII

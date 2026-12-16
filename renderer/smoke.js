@@ -44,6 +44,7 @@ const SCENARIO_TABLE = [
   { flag: 'smokeRetry', label: 'retry', run: smokeRetryScenario },
   { flag: 'smokeSettings', label: 'settings', run: smokeSettingsScenario },
   { flag: 'smokeDiag', label: 'diagnostics', run: smokeDiagScenario },
+  { flag: 'smokeImage', label: 'image', run: smokeImageScenario },
 ];
 
 const SCENARIO_GAP_MS = 250;
@@ -1409,4 +1410,60 @@ async function smokePasteScenario() {
   console.log(`[smoke-paste] modal-guard: modalOpen=${!!modalOpen} prevented=${guarded.defaultPrevented} images=${tab.images.length} chips=${chips()}`);
   if (modalOpen) modalOpen.finish({ cancelled: true });
   await modal;
+}
+
+/*
+ * STRATAPILOT_SMOKE_IMAGE=1 — a message sent with a picture must keep the picture on screen.
+ *
+ * The bug: deliverPrompt() appends the text it sent, pi echoes the whole message back, and the echo was
+ * recognised by its text alone - so the node stayed the text-only one and the <img> that buildMessageNode()
+ * knows how to draw was never made. The image was in the RPC payload and in the session file all along.
+ *
+ * Nothing here talks to a model: appendUserMessage() is the append the real send path uses, and
+ * handleRecord() is the echo pi sends. Both are product code, so the scenario cannot pass by testing its
+ * own copy of the logic.
+ */
+async function smokeImageScenario() {
+  const tab = await createTab({ cwd: state.cwd, ephemeral: true });
+  if (!tab) {
+    console.log('[smoke-image] SKIP could not open a tab of its own');
+    return;
+  }
+  activateTab(tab.id);
+  const at = Date.now();
+
+  // 1. a message with a picture, appended the way sending appends it, then pi's echo of it
+  const key = appendUserMessage(tab, { text: 'what is in this picture?', images: [{ type: 'image', data: PNG_1X1_B64, mimeType: 'image/png' }], at });
+  const node = tab.nodes.get(key);
+  const beforeImgs = node ? node.querySelectorAll('img').length : -1;
+  handleRecord(tab, {
+    type: 'message_start',
+    message: { role: 'user', timestamp: at, content: [{ type: 'text', text: 'what is in this picture?' }, { type: 'image', data: PNG_1X1_B64, mimeType: 'image/png' }] },
+  });
+  const nodeAfter = tab.nodes.get(key);
+  const imgs = nodeAfter ? [...nodeAfter.querySelectorAll('img')] : [];
+  const stored = (tab.items.find((item) => item.key === key) || {}).message || {};
+  const blocks = Array.isArray(stored.content) ? stored.content.map((b) => b && b.type).join('+') : typeof stored.content;
+
+  // 2. a message with no picture: nothing may appear that was not sent
+  const plainKey = appendUserMessage(tab, { text: 'text only', at });
+  handleRecord(tab, { type: 'message_start', message: { role: 'user', timestamp: at, content: [{ type: 'text', text: 'text only' }] } });
+  const plainNode = tab.nodes.get(plainKey);
+
+  // 3. a picture whose row is off screen: the stored item still has to carry it
+  const awayKey = appendUserMessage(tab, { text: 'far away', at });
+  tab.nodes.delete(awayKey);
+  handleRecord(tab, {
+    type: 'message_start',
+    message: { role: 'user', timestamp: at, content: [{ type: 'text', text: 'far away' }, { type: 'image', data: PNG_1X1_B64, mimeType: 'image/png' }] },
+  });
+  const awayBlocks = ((tab.items.find((item) => item.key === awayKey) || {}).message || {}).content;
+  const awayStored = Array.isArray(awayBlocks) ? awayBlocks.filter((b) => b && b.type === 'image').length : -1;
+
+  const onScreen = imgs.length === 1 && String(imgs[0].src).startsWith(`data:image/png;base64,${PNG_1X1_B64.slice(0, 16)}`);
+  const plainOk = plainNode && plainNode.querySelectorAll('img').length === 0;
+  const ok = beforeImgs === 0 && onScreen && blocks === 'text+image' && plainOk && awayStored === 1 && tab.pendingUserTexts.length === 0;
+  console.log(
+    `[smoke-image] before=${beforeImgs} imgs=${imgs.length} src_ok=${onScreen} stored=${blocks} plain_imgs=${plainNode ? plainNode.querySelectorAll('img').length : -1} offscreen_stored=${awayStored} pending_left=${tab.pendingUserTexts.length} ${ok ? 'OK' : 'FAIL'}`,
+  );
 }

@@ -367,6 +367,8 @@ function makeTab({ tabId = '', cwd, sessionPath, name, ephemeral, extraArgs = []
     stats: null,
     statuses: new Map(),
     widgets: new Map(),
+    // the user messages we appended before pi echoed them back, {text, itemKey}: the key is how the
+    // echo's image blocks get merged into the node already on screen (see replaceUserNode)
     pendingUserTexts: [],
   };
   state.tabs.set(id, tab);
@@ -389,6 +391,26 @@ function contentToText(content) {
     .filter((b) => b && b.type === 'text')
     .map((b) => b.text)
     .join('\n');
+}
+
+/**
+ * Put a message the user just sent on the transcript, and remember it until pi echoes it back.
+ *
+ * The row is built from the text only: the RPC call takes a string, and the pictures went with it as
+ * `payload.images`. `handleRecord` matches the echo by text and hands the whole echoed message to
+ * replaceUserNode() when it carries image blocks, which is where the pictures come back onto screen.
+ * Kept as its own function so the smoke scenario can drive the same append the send path uses.
+ */
+function appendUserMessage(tab, item) {
+  const key = nextKey(tab);
+  appendItem(tab, { key, kind: 'message', message: { role: 'user', content: item.text, timestamp: item.at || Date.now() } });
+  tab.pendingUserTexts.push({ text: item.text, itemKey: key });
+  return key;
+}
+
+/** Does this message carry picture blocks? The transcript renders those; a plain-text append does not. */
+function contentHasImages(content) {
+  return Array.isArray(content) && content.some((b) => b && b.type === 'image');
 }
 
 
@@ -697,10 +719,19 @@ function handleRecord(tab, record) {
         startStreamingMessage(tab, message);
       } else if (message.role === 'user') {
         const text = contentToText(message.content);
-        const at = tab.pendingUserTexts.indexOf(text);
+        const at = tab.pendingUserTexts.findIndex((entry) => entry.text === text);
         if (at >= 0) {
-          // pi echoing back the prompt we already appended in deliverPrompt()
-          tab.pendingUserTexts.splice(at, 1);
+          // pi echoing back the prompt we already appended in deliverPrompt(). The append held the
+          // text alone, so a message sent with an image came back here with a block the node has no
+          // element for and the picture vanished from the transcript - it stayed in pi's session file,
+          // but nothing on screen showed it. The echo carries the whole message, so replace the node.
+          const pending = tab.pendingUserTexts.splice(at, 1)[0];
+          if (contentHasImages(message.content)) {
+            replaceUserNode(tab, pending.itemKey, message);
+          } else if (pending.itemKey) {
+            const item = tab.items.find((entry) => entry.key === pending.itemKey);
+            if (item) item.message = message;
+          }
           if (!tab.currentRequest || tab.currentRequest.text !== text) {
             setCurrentRequest(tab, { text, at: message.timestamp, source: 'prompt' });
           }
@@ -2655,9 +2686,7 @@ async function deliverPrompt(tab, item) {
     pushNote(tab, 'send failed: {error}', 'error', { error: res.error });
     return { ok: false, error: res.error };
   }
-  const key = nextKey(tab);
-  appendItem(tab, { key, kind: 'message', message: { role: 'user', content: item.text, timestamp: item.at || Date.now() } });
-  tab.pendingUserTexts.push(item.text);
+  const key = appendUserMessage(tab, item);
   setCurrentRequest(tab, { key, text: item.text, at: item.at, source: 'prompt' });
   autoscroll(true);
   const disposition = res.data && res.data.disposition;
